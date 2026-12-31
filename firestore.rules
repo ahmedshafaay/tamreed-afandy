@@ -7,10 +7,21 @@ service cloud.firestore {
     function isAdmin() {
       return signedIn() && request.auth.token.email == 'ahmedshafaay37@gmail.com';
     }
-    function myUser() {
-      return get(/databases/$(database)/documents/users/$(uid())).data;
+    function userRef() {
+      return /databases/$(database)/documents/users/$(uid());
     }
-    function active() { return signedIn() && myUser().banned == false; }
+    function myUser() {
+      return get(userRef()).data;
+    }
+    // pending / rejected accounts can read only their own user doc until an admin approves them
+    function approved() {
+      return signedIn() && (isAdmin() || (
+        exists(userRef())
+        && myUser().get('status', 'active') == 'active'
+        && myUser().get('banned', false) == false
+      ));
+    }
+    function active() { return approved(); }
 
     function likeToggle(before, after) {
       return after.diff(before).affectedKeys().hasOnly(['likedBy', 'likeCount'])
@@ -22,12 +33,13 @@ service cloud.firestore {
 
     // ---------- users ----------
     match /users/{userId} {
-      allow read: if signedIn();
+      allow read: if signedIn() && (userId == uid() || approved());
 
       allow create: if signedIn()
         && userId == uid()
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.banned == false
+        && ((isAdmin() && request.resource.data.status == 'active') || (!isAdmin() && request.resource.data.status == 'pending'))
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 60
@@ -43,6 +55,7 @@ service cloud.firestore {
         && userId == uid()
         && request.resource.data.email == resource.data.email
         && request.resource.data.banned == resource.data.banned
+        && request.resource.data.get('status', 'active') == resource.data.get('status', 'active')
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 60
@@ -59,7 +72,7 @@ service cloud.firestore {
 
     // ---------- posts ----------
     match /posts/{postId} {
-      allow read: if signedIn();
+      allow read: if approved();
 
       allow create: if active()
         && request.resource.data.uid == uid()
@@ -84,7 +97,7 @@ service cloud.firestore {
       allow delete: if isAdmin() || (active() && resource.data.uid == uid());
 
       match /comments/{commentId} {
-        allow read: if signedIn();
+        allow read: if approved();
         allow create: if active()
           && request.resource.data.uid == uid()
           && request.resource.data.text is string
@@ -97,7 +110,7 @@ service cloud.firestore {
 
     // ---------- chats ----------
     match /chats/{chatId} {
-      allow read: if signedIn() && (uid() in resource.data.members || isAdmin());
+      allow read: if approved() && (uid() in resource.data.members || isAdmin());
 
       allow create: if active()
         && uid() in request.resource.data.members
@@ -131,7 +144,7 @@ service cloud.firestore {
         function chatData() {
           return get(/databases/$(database)/documents/chats/$(chatId)).data;
         }
-        allow read: if signedIn() && (uid() in chatData().members || isAdmin());
+        allow read: if approved() && (uid() in chatData().members || isAdmin());
         allow create: if active()
           && uid() in chatData().members
           && request.resource.data.uid == uid()
