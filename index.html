@@ -14,7 +14,7 @@ else if(h==="ahmedshafaay.github.io"){location.replace("https://tamreed-afandy.f
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=2">
+<link rel="stylesheet" href="./styles.css?v=3">
 <style>.gsi-slot{display:flex;justify-content:center;margin-top:6px;min-height:44px}.gsi-slot iframe{margin:0 auto}</style>
 </head>
 <body>
@@ -22,22 +22,6 @@ else if(h==="ahmedshafaay.github.io"){location.replace("https://tamreed-afandy.f
 <div id="toast" class="toast" hidden></div>
 <div id="modal" class="modal" hidden></div>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script type="module" src="./app.js?v=12"></script>
-<script>
-(function(){
-  var ua=navigator.userAgent||"";
-  var inapp=/(FBAN|FBAV|FB_IAB|Instagram|Line\/|Twitter|LinkedInApp|WhatsApp|MicroMessenger|Snapchat)/i.test(ua)||(/Android/i.test(ua)&&/;\s*wv[);]/i.test(ua));
-  if(!inapp) return;
-  function inject(){
-    var a=document.querySelector('.auth');
-    if(a&&!a.querySelector('.inapp-note')){
-      a.insertAdjacentHTML('beforeend','<div class="card inapp-note" style="margin-top:16px;padding:14px;text-align:center"><p style="margin:0 0 10px;font-size:14px;line-height:1.7">\u0625\u0646\u062a \u0641\u0627\u062a\u062d \u0627\u0644\u0635\u0641\u062d\u0629 \u0645\u0646 \u0645\u062a\u0635\u0641\u062d \u062c\u0648\u0647 \u062a\u0637\u0628\u064a\u0642\u060c \u0648\u062c\u0648\u062c\u0644 \u0628\u064a\u0645\u0646\u0639 \u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u062f\u062e\u0648\u0644 \u062c\u0648\u0647 \u0627\u0644\u0645\u062a\u0635\u0641\u062d\u0627\u062a \u062f\u064a. \u0627\u0641\u062a\u062d\u0647\u0627 \u0641\u064a \u0643\u0631\u0648\u0645:</p><a class="btn primary" style="display:inline-flex" href="intent://tamreed-afandy.firebaseapp.com/#Intent;scheme=https;package=com.android.chrome;end">\u0627\u0641\u062a\u062d \u0641\u064a \u0643\u0631\u0648\u0645</a><p class="tiny muted" style="margin:10px 0 0;word-break:break-all">tamreed-afandy.firebaseapp.com</p></div>');
-    }
-  }
-  var app=document.getElementById('app');
-  if(app){ new MutationObserver(inject).observe(app,{childList:true,subtree:true}); }
-  inject();
-})();
-</script>
+<script type="module" src="./app.js?v=14"></script>
 </body>
 </html>
