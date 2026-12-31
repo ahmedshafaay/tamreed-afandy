@@ -248,6 +248,22 @@ function mountGSI(tries = 0) {
   }
 }
 
+function renderPending() {
+  stopUnsubs();
+  appEl.innerHTML = `<div class="auth"><div class="authmark">${ICON.shield}</div>
+    <h1>طلبك تحت المراجعة</h1>
+    <p>حسابك اتسجل، ومحتاج موافقة الإدارة قبل ما تشوف المنصة أو تشارك فيها. هتقدر تدخل أول ما يتم القبول.</p>
+    <button class="btn ghost" data-action="signout">تسجيل الخروج</button></div>`;
+}
+
+function renderRejected() {
+  stopUnsubs();
+  appEl.innerHTML = `<div class="auth"><div class="authmark">${ICON.shield}</div>
+    <h1>طلب الانضمام اترفض</h1>
+    <p>لو ده حصل بالغلط، كلّم إدارة المنصة.</p>
+    <button class="btn ghost" data-action="signout">تسجيل الخروج</button></div>`;
+}
+
 function renderBanned() {
   stopUnsubs();
   appEl.innerHTML = `<div class="auth"><div class="authmark">${ICON.shield}</div>
@@ -474,7 +490,10 @@ async function loadPeople(term) {
       ? query(base, orderBy("name"), startAt(term), endAt(term + "\uf8ff"), limit(25))
       : query(base, orderBy("createdAt", "desc"), limit(25));
     const snap = await getDocs(q);
-    const docs = snap.docs.filter((d) => d.id !== state.me.uid);
+    const docs = snap.docs.filter((d) => {
+      const u = d.data();
+      return d.id !== state.me.uid && (!u.status || u.status === "active");
+    });
     box.innerHTML = docs.length
       ? docs.map((d) => personRow(d.id, d.data())).join("")
       : `<div class="empty">مفيش نتايج</div>`;
@@ -675,6 +694,34 @@ async function sendMessage(id) {
 }
 
 /* ================= me ================= */
+async function renderRequests() {
+  stopUnsubs();
+  appEl.innerHTML = shell(`
+    <div class="card" style="padding:16px">
+      <h2 style="margin:0 0 4px;font-size:19px">طلبات الانضمام</h2>
+      <p class="tiny muted" style="margin:0 0 14px">أي حد بيسجل جديد بيفضل هنا لحد ما تقبله. قبل القبول مبيشوفش أي بوستات ولا يقدر يبعت حاجة.</p>
+      <div id="reqList"><div class="empty">بيحمّل…</div></div>
+    </div>`, "me");
+  try {
+    const snap = await getDocs(query(collection(db, "users"), where("status", "==", "pending"), limit(100)));
+    const box = document.getElementById("reqList");
+    if (!box) return;
+    box.innerHTML = snap.docs.length ? snap.docs.map((d) => {
+      const u = d.data();
+      return `<div class="person">
+        ${avatar(u, 40)}
+        <div class="pinfo"><b>${esc(u.name || "بدون اسم")}</b>
+          <span class="tiny muted">${esc(ROLE[u.role] || "عضو")}${u.place ? " · " + esc(u.place) : ""} · ${esc(u.email || "")}</span></div>
+        <div style="display:flex;gap:6px">
+          <button class="btn primary sm" data-action="approve-user" data-id="${d.id}">قبول</button>
+          <button class="btn ghost sm" data-action="reject-user" data-id="${d.id}">رفض</button>
+        </div></div>`;
+    }).join("") : `<div class="empty">مفيش طلبات جديدة</div>`;
+  } catch (err) {
+    document.getElementById("reqList").innerHTML = `<div class="empty">${esc(err.message)}</div>`;
+  }
+}
+
 function renderMe() {
   stopUnsubs();
   const u = state.me;
@@ -686,6 +733,7 @@ function renderMe() {
       ${u.bio ? `<div class="bio">${esc(u.bio)}</div>` : ""}
       ${u.isAdmin ? `<div class="pill" style="margin-bottom:12px">${ICON.shield} أدمن المنصة</div>` : ""}
       <div class="profile-actions">
+        ${u.isAdmin ? `<button class="btn accent block" data-action="open-requests">طلبات الانضمام</button>` : ""}
         <button class="btn ghost block" data-action="edit-profile">تعديل بروفايلي</button>
         <button class="btn outline block" data-action="signout">تسجيل الخروج</button>
       </div>
@@ -714,12 +762,14 @@ async function saveProfile() {
       renderMe();
     } else {
       const u = state.user;
+      const isAdminUser = u.email === ADMIN_EMAIL;
       await setDoc(doc(db, "users", u.uid), {
-        ...payload, email: u.email, banned: false, isAdmin: u.email === ADMIN_EMAIL, createdAt: serverTimestamp()
+        ...payload, email: u.email, banned: false, isAdmin: isAdminUser,
+        status: isAdminUser ? "active" : "pending", createdAt: serverTimestamp()
       });
-      state.me = { uid: u.uid, ...payload, email: u.email, banned: false, isAdmin: u.email === ADMIN_EMAIL };
+      state.me = { uid: u.uid, ...payload, email: u.email, banned: false, isAdmin: isAdminUser, status: isAdminUser ? "active" : "pending" };
       state.photoDraft = null;
-      location.hash = "#/feed";
+      if (isAdminUser) { location.hash = "#/feed"; } else { renderPending(); }
     }
   } catch (err) { toast("مش قادر أحفظ: " + err.code); }
 }
@@ -784,6 +834,9 @@ document.addEventListener("click", async (e) => {
   else if (a === "edit-profile") { state.editing = true; state.photoDraft = null; renderEditProfile(); }
   else if (a === "ban") { if (confirm("توقف حساب العضو؟")) { await updateDoc(doc(db, "users", id), { banned: true }); toast("الحساب اتوقف"); renderProfile(id); } }
   else if (a === "unban") { await updateDoc(doc(db, "users", id), { banned: false }); toast("الحساب اتعاد تفعيله"); renderProfile(id); }
+  else if (a === "open-requests") { location.hash = "#/requests"; }
+  else if (a === "approve-user") { el.disabled = true; await updateDoc(doc(db, "users", id), { status: "active" }); toast("تم القبول"); renderRequests(); }
+  else if (a === "reject-user") { if (confirm("ترفض طلب الانضمام؟")) { el.disabled = true; await updateDoc(doc(db, "users", id), { status: "rejected" }); toast("تم الرفض"); renderRequests(); } }
   else if (a === "close-modal") { closeSheet(); }
 });
 
@@ -798,6 +851,7 @@ function route() {
   if (view === "chat") return renderChat(arg);
   if (view === "u") return renderProfile(arg);
   if (view === "me") return renderMe();
+  if (view === "requests") return renderRequests();
   renderFeed();
 }
 window.addEventListener("hashchange", route);
@@ -811,6 +865,10 @@ onAuthStateChanged(auth, async (u) => {
       const d = snap.data();
       state.me = { uid: u.uid, ...d, isAdmin: (u.email || d.email) === ADMIN_EMAIL };
       if (d.banned) return renderBanned();
+      if (!state.me.isAdmin) {
+        if (d.status === "pending") return renderPending();
+        if (d.status === "rejected") return renderRejected();
+      }
       route();
     } else {
       state.me = null;
