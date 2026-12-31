@@ -1,6 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential,
+  createUserWithEmailAndPassword, signInWithEmailAndPassword,
   onAuthStateChanged, signOut, setPersistence, browserLocalPersistence
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
@@ -132,18 +133,79 @@ const ICON = {
   google: `<svg width="19" height="19" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.5 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.2 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-2.8-.4-4.1H24v8.4h12.6c-.3 2.1-1.7 5.2-4.8 7.3l7.5 5.8c4.4-4.1 6.8-10.1 6.8-17.4z"/><path fill="#FBBC05" d="M10.4 28.7A14.6 14.6 0 0 1 9.6 24c0-1.6.3-3.2.8-4.7l-7.8-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8z"/><path fill="#34A853" d="M24 48c6.2 0 11.5-2 15.3-5.6l-7.5-5.8c-2 1.4-4.7 2.4-7.8 2.4-6.4 0-11.7-3.7-13.6-8.9l-7.8 6.1C6.5 42.6 14.6 48 24 48z"/></svg>`
 };
 
+/* ---------- email + password path (works without cookies, popups or redirects) ---------- */
+let emailMode = "signin";
+const AUTH_ERR = {
+  "auth/invalid-email": "الإيميل مش مظبوط.",
+  "auth/missing-password": "اكتب الباسورد.",
+  "auth/weak-password": "الباسورد لازم 6 حروف أو أرقام على الأقل.",
+  "auth/email-already-in-use": "الإيميل ده متسجل قبل كده. جرّب تدخل بيه.",
+  "auth/wrong-password": "الباسورد غلط.",
+  "auth/invalid-credential": "الإيميل أو الباسورد غلط.",
+  "auth/user-not-found": "مفيش حساب بالإيميل ده. اعمل حساب جديد.",
+  "auth/too-many-requests": "محاولات كتير. استنى دقيقة وجرّب تاني.",
+  "auth/network-request-failed": "النت واقع. جرّب تاني.",
+  "auth/operation-not-allowed": "الدخول بالإيميل مش مفعّل في المشروع.",
+  "auth/unauthorized-domain": "الدومين ده مش مسموح في إعدادات Firebase.",
+  "auth/internal-error": "مشكلة مؤقتة في السيرفر. جرّب تاني."
+};
+function setAuthMsg(t) {
+  const el = document.getElementById("authMsg");
+  if (el) el.textContent = t;
+}
+async function submitEmail(e) {
+  if (e) e.preventDefault();
+  const em = (document.getElementById("authEmail") || {}).value || "";
+  const pw = (document.getElementById("authPass") || {}).value || "";
+  const btn = document.getElementById("authSubmit");
+  if (!em.trim() || !pw) { setAuthMsg("اكتب الإيميل والباسورد."); return; }
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>'; }
+  try {
+    if (emailMode === "signup") await createUserWithEmailAndPassword(auth, em.trim(), pw);
+    else await signInWithEmailAndPassword(auth, em.trim(), pw);
+  } catch (err) {
+    const code = (err && err.code) ? err.code : "unknown";
+    setAuthMsg((AUTH_ERR[code] || "مش قادر أدخّلك.") + " (" + code + ")");
+    if (btn) { btn.disabled = false; btn.textContent = emailMode === "signup" ? "إنشاء حساب جديد" : "الدخول بالإيميل والباسورد"; }
+  }
+}
+
+function isInAppBrowser() {
+  const ua = navigator.userAgent || "";
+  if (/(FBAN|FBAV|FB_IAB|Instagram|Line\/|Twitter|LinkedInApp|WhatsApp|MicroMessenger|Snapchat)/i.test(ua)) return true;
+  return /Android/i.test(ua) && /;\s*wv[);]/i.test(ua);
+}
+function inAppNotice() {
+  if (!isInAppBrowser()) return "";
+  return `<div class="card" style="margin-top:6px;padding:14px;text-align:center;max-width:330px">
+    <p style="margin:0 0 10px;font-size:13px;line-height:1.8;color:#0F3D3E">جوه متصفح تطبيق؟ دخول جوجل ممكن يتقفل هنا. استخدم الإيميل والباسورد فوق، أو افتح الصفحة في كروم:</p>
+    <a class="btn primary" style="display:inline-flex;background:#0F3D3E;color:#fff;padding:11px 20px;font-size:14px;text-decoration:none" href="intent://tamreed-afandy.firebaseapp.com/#Intent;scheme=https;package=com.android.chrome;end">افتح في كروم</a>
+  </div>`;
+}
+
 /* ================= auth screens ================= */
 function renderAuth(msg) {
   stopUnsubs();
+  const signup = emailMode === "signup";
   appEl.innerHTML = `<div class="auth">
     <div class="authmark">${ICON.pulse}</div>
     <h1>تمريض افندي</h1>
     <p>مجتمع واحد للتمريض: شارك، عرّف نفسك، وابدأ دردشة بطلب موافقة — باحترام وخصوصية.</p>
     <div id="gsiSlot" class="gsi-slot"></div>
     <button class="btn primary" id="fallbackBtn" data-action="signin" style="display:none">${ICON.google} الدخول بحساب جوجل</button>
-    <p class="tiny">${esc(msg || (authErrorCode ? "تعذّر تسجيل الدخول (" + authErrorCode + "). جرّب تاني، ولو كررت ابعت الكود ده للإدارة." : "الدخول بحساب جوجل بس، من غير باسورد."))}</p>
+    <div class="authdiv"><span>أو</span></div>
+    <form class="authform" id="authForm">
+      <input id="authEmail" type="email" inputmode="email" autocomplete="username" placeholder="الإيميل" required>
+      <input id="authPass" type="password" autocomplete="${signup ? "new-password" : "current-password"}" placeholder="الباسورد (6 حروف على الأقل)" required>
+      <button class="btn primary block" id="authSubmit" type="submit">${signup ? "إنشاء حساب جديد" : "الدخول بالإيميل والباسورد"}</button>
+      <button class="btn ghost block" type="button" data-action="toggle-email-mode">${signup ? "عندي حساب بالفعل — دخول" : "معنديش حساب — إنشاء حساب"}</button>
+    </form>
+    <p class="authmsg" id="authMsg">${esc(msg || (authErrorCode ? "تعذّر تسجيل الدخول (" + authErrorCode + "). جرّب تاني أو استخدم الإيميل." : ""))}</p>
+    ${inAppNotice()}
   </div>`;
   mountGSI();
+  const f = document.getElementById("authForm");
+  if (f) f.addEventListener("submit", submitEmail);
 }
 
 /* ---------- Google Identity Services (no popup, no third-party storage) ---------- */
@@ -686,6 +748,7 @@ document.addEventListener("click", async (e) => {
       }
     }
   }
+  else if (a === "toggle-email-mode") { emailMode = emailMode === "signin" ? "signup" : "signin"; authErrorCode = null; renderAuth(); }
   else if (a === "signout") { await signOut(auth); }
   else if (a === "pick-photo") { document.getElementById("photoInput").click(); }
   else if (a === "clear-photo") { state.photoDraft = ""; state.editing ? renderEditProfile() : renderOnboarding(); }
