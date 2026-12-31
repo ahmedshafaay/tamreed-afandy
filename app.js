@@ -22,8 +22,13 @@ const ADMIN_EMAIL = "ahmedshafaay37@gmail.com";
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+let authErrorCode = null;
 setPersistence(auth, browserLocalPersistence).catch(() => {});
-getRedirectResult(auth).catch((err) => { if (err && err.code) toast("الدخول فشل: " + err.code); });
+getRedirectResult(auth).then((res) => {
+  const t = Number(localStorage.getItem("authAttempt") || 0);
+  localStorage.removeItem("authAttempt");
+  if (!res && t && Date.now() - t < 180000) authErrorCode = "returned-no-session";
+}).catch((err) => { authErrorCode = err && err.code ? err.code : "redirect-error"; });
 
 /* ================= helpers ================= */
 const appEl = document.getElementById("app");
@@ -127,7 +132,7 @@ function renderAuth(msg) {
     <h1>تمريض افندي</h1>
     <p>مجتمع واحد للتمريض: شارك، عرّف نفسك، وابدأ دردشة بطلب موافقة — باحترام وخصوصية.</p>
     <button class="btn primary" data-action="signin">${ICON.google} الدخول بحساب جوجل</button>
-    <p class="tiny">${esc(msg || "الدخول بحساب جوجل بس، من غير باسورد.")}</p>
+    <p class="tiny">${esc(msg || (authErrorCode ? "تعذّر تسجيل الدخول (" + authErrorCode + "). جرّب تاني، ولو كررت ابعت الكود ده للإدارة." : "الدخول بحساب جوجل بس، من غير باسورد."))}</p>
   </div>`;
 }
 
@@ -615,10 +620,12 @@ document.addEventListener("click", async (e) => {
   if (a === "signin") {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
+    authErrorCode = null;
+    try { localStorage.setItem("authAttempt", String(Date.now())); } catch (_) {}
     try { await signInWithRedirect(auth, provider); }
     catch (err) {
       try { await signInWithPopup(auth, provider); }
-      catch (e2) { toast("الدخول فشل: " + (e2.code || err.code)); }
+      catch (e2) { authErrorCode = e2.code || err.code || "unknown"; renderAuth(); }
     }
   }
   else if (a === "signout") { await signOut(auth); }
