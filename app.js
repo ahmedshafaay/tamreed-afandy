@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
+  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult,
   onAuthStateChanged, signOut, setPersistence, browserLocalPersistence
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
@@ -23,6 +23,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 setPersistence(auth, browserLocalPersistence).catch(() => {});
+getRedirectResult(auth).catch((err) => { if (err && err.code) toast("الدخول فشل: " + err.code); });
 
 /* ================= helpers ================= */
 const appEl = document.getElementById("app");
@@ -614,11 +615,10 @@ document.addEventListener("click", async (e) => {
   if (a === "signin") {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
-    try { await signInWithPopup(auth, provider); }
+    try { await signInWithRedirect(auth, provider); }
     catch (err) {
-      if (["auth/popup-blocked", "auth/operation-not-supported-in-this-environment", "auth/cancelled-popup-request"].includes(err.code)) {
-        try { await signInWithRedirect(auth, provider); } catch (e2) { toast("الدخول محتاج يفتح في نافذة: " + e2.code); }
-      } else toast("الدخول فشل: " + err.code);
+      try { await signInWithPopup(auth, provider); }
+      catch (e2) { toast("الدخول فشل: " + (e2.code || err.code)); }
     }
   }
   else if (a === "signout") { await signOut(auth); }
