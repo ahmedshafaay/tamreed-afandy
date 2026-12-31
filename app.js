@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult,
+  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential,
   onAuthStateChanged, signOut, setPersistence, browserLocalPersistence
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
@@ -19,6 +19,7 @@ const firebaseConfig = {
   appId: "1:306342846908:web:bed46a253851b8f3c8cbb9"
 };
 const ADMIN_EMAIL = "ahmedshafaay37@gmail.com";
+const GSI_CLIENT_ID = "306342846908-0gs344e30udej78qr35ejjt2mpmjuibh.apps.googleusercontent.com";
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -138,9 +139,51 @@ function renderAuth(msg) {
     <div class="authmark">${ICON.pulse}</div>
     <h1>تمريض افندي</h1>
     <p>مجتمع واحد للتمريض: شارك، عرّف نفسك، وابدأ دردشة بطلب موافقة — باحترام وخصوصية.</p>
-    <button class="btn primary" data-action="signin">${ICON.google} الدخول بحساب جوجل</button>
+    <div id="gsiSlot" class="gsi-slot"></div>
+    <button class="btn primary" id="fallbackBtn" data-action="signin" style="display:none">${ICON.google} الدخول بحساب جوجل</button>
     <p class="tiny">${esc(msg || (authErrorCode ? "تعذّر تسجيل الدخول (" + authErrorCode + "). جرّب تاني، ولو كررت ابعت الكود ده للإدارة." : "الدخول بحساب جوجل بس، من غير باسورد."))}</p>
   </div>`;
+  mountGSI();
+}
+
+/* ---------- Google Identity Services (no popup, no third-party storage) ---------- */
+let gsiReady = false;
+function mountGSI(tries = 0) {
+  const slot = document.getElementById("gsiSlot");
+  const fallback = document.getElementById("fallbackBtn");
+  if (!slot) return;
+  if (!(window.google && google.accounts && google.accounts.id)) {
+    if (tries < 20) return setTimeout(() => mountGSI(tries + 1), 300);
+    if (fallback) fallback.style.display = "inline-flex";
+    return;
+  }
+  try {
+    if (!gsiReady) {
+      google.accounts.id.initialize({
+        client_id: GSI_CLIENT_ID,
+        auto_select: false,
+        cancel_on_tap_outside: true,
+        callback: async (resp) => {
+          try {
+            await signInWithCredential(auth, GoogleAuthProvider.credential(resp.credential));
+          } catch (err) {
+            authErrorCode = (err && err.code) ? err.code : "gsi-credential";
+            renderAuth();
+          }
+        }
+      });
+      gsiReady = true;
+    }
+    slot.innerHTML = "";
+    google.accounts.id.renderButton(slot, {
+      type: "standard", theme: "filled_black", size: "large",
+      text: "continue_with", shape: "pill", locale: "ar", width: 300
+    });
+    if (fallback) fallback.style.display = "inline-flex";
+  } catch (err) {
+    authErrorCode = "gsi-init";
+    if (fallback) fallback.style.display = "inline-flex";
+  }
 }
 
 function renderBanned() {
