@@ -74,6 +74,14 @@ img{display:block;max-width:100%}
 .authmark{width:88px;height:88px;border-radius:26px;background:linear-gradient(150deg,#E07A3F,#C9642D);display:grid;place-items:center;box-shadow:0 20px 40px -20px rgba(224,122,63,.8)}
 .auth .btn.primary{background:#F7EFDF;color:var(--teal);padding:14px 22px;font-size:15px;margin-top:8px}
 .auth .tiny{color:#9FB8B2}
+.authdiv{display:flex;align-items:center;gap:10px;width:100%;max-width:330px;color:#9FB8B2;font-size:12px;margin:2px 0}
+.authdiv::before,.authdiv::after{content:"";height:1px;flex:1;background:rgba(247,239,223,.18)}
+.authform{width:100%;max-width:330px;display:flex;flex-direction:column;gap:10px}
+.authform input{width:100%;padding:13px 14px;border-radius:14px;border:1.5px solid rgba(247,239,223,.22);background:rgba(255,255,255,.07);color:#F7EFDF;outline:none;font-size:15px}
+.authform input::placeholder{color:#9FB8B2}
+.authform input:focus{border-color:#E07A3F;background:rgba(255,255,255,.11)}
+.auth .btn.ghost{background:transparent;border:1.5px solid rgba(247,239,223,.28);color:#F7EFDF;padding:12px 18px;font-size:14px}
+.authmsg{min-height:18px;max-width:330px;color:#FFC9A8;font-size:12.5px;line-height:1.7;margin:0}
 
 /* ---------- forms ---------- */
 .field{display:block;margin-bottom:12px}
@@ -164,3 +172,6 @@ textarea.input{resize:vertical;min-height:74px;line-height:1.7}
 @keyframes spin{to{transform:rotate(360deg)}}
 .banner{background:#FBE7D9;color:#8A4620;border-radius:14px;padding:12px 14px;font-size:13px;line-height:1.7;margin-bottom:12px}
 .banner.info{background:#E6F1EF;color:var(--teal-2)}
+
+.gsi-slot{display:flex;justify-content:center;margin-top:6px;min-height:44px}
+.gsi-slot iframe{margin:0 auto}
