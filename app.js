@@ -338,25 +338,12 @@ function renderFeed() {
         ${avatar(state.me, 40)}
         <textarea id="postText" placeholder="شارك حاجة مع زمايلك…"></textarea>
       </div>
-      <div id="composerPreview"></div>
       <div class="row">
-        <div class="left"><button class="btn ghost sm" data-action="pick-post-image">${ICON.image} صورة</button></div>
+        <div class="left"><span class="tiny muted">كلام مكتوب بس</span></div>
         <button class="btn accent sm" data-action="publish">نشر</button>
       </div>
-      <input id="postImageInput" type="file" accept="image/*" hidden>
     </div>
     <div id="posts"><div class="empty">بيحمّل البوستات…</div></div>`, "feed");
-
-  document.getElementById("postImageInput").addEventListener("change", async (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    toast("بنجهّز الصورة…");
-    try {
-      state.draftImage = await compressImage(f, 1280, 0.7);
-      document.getElementById("composerPreview").innerHTML =
-        `<div class="preview"><img src="${state.draftImage}" alt=""><button data-action="clear-post-image">✕</button></div>`;
-    } catch (_) { toast("الصورة مش قابلة للقراءة"); }
-  });
 
   const q = query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(30));
   state.unsubs.push(onSnapshot(q, (snap) => {
@@ -418,11 +405,11 @@ async function toggleComments(postId) {
 async function publishPost() {
   const ta = document.getElementById("postText");
   const text = clean(ta ? ta.value : "", 2000);
-  if (!text && !state.draftImage) return toast("اكتب حاجة أو ضيف صورة");
+  if (!text) return toast("اكتب حاجة الأول");
   try {
     await addDoc(collection(db, "posts"), {
       uid: state.me.uid, name: state.me.name, photo: state.me.photo || "", role: state.me.role,
-      text, image: state.draftImage || "", likeCount: 0, commentCount: 0, likedBy: [], createdAt: serverTimestamp()
+      text, likeCount: 0, commentCount: 0, likedBy: [], createdAt: serverTimestamp()
     });
     state.draftImage = null;
     toast("تم النشر");
@@ -843,8 +830,6 @@ document.addEventListener("click", async (e) => {
     document.getElementById("fRole").value = el.dataset.role;
   }
   else if (a === "save-profile") { el.innerHTML = '<span class="spinner"></span>'; await saveProfile(); }
-  else if (a === "pick-post-image") { document.getElementById("postImageInput").click(); }
-  else if (a === "clear-post-image") { state.draftImage = null; document.getElementById("composerPreview").innerHTML = ""; }
   else if (a === "publish") { el.innerHTML = '<span class="spinner"></span>'; await publishPost(); el.innerHTML = "نشر"; }
   else if (a === "like") { await toggleLike(id); }
   else if (a === "comments") { await toggleComments(id); }
