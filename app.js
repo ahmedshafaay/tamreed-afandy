@@ -6,7 +6,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc,
-  collection, query, where, orderBy, limit, onSnapshot, getDocs,
+  collection, collectionGroup, query, where, orderBy, limit, onSnapshot, getDocs,
   startAt, endAt, serverTimestamp, increment, arrayUnion, arrayRemove
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -542,6 +542,7 @@ async function renderProfile(uid) {
     actions += u.banned
       ? `<button class="btn ghost block" data-action="unban" data-id="${uid}">إعادة تفعيل الحساب</button>`
       : `<button class="btn danger block" data-action="ban" data-id="${uid}">إيقاف الحساب</button>`;
+    actions += `<button class="btn block" style="color:#B4413A;border:1.5px solid #E6C9C6" data-action="purge-user" data-id="${uid}">حذف الحساب نهائيًا</button>`;
   }
   appEl.innerHTML = shell(`
     <div class="card profile-hero">
@@ -694,6 +695,30 @@ async function sendMessage(id) {
 }
 
 /* ================= me ================= */
+async function purgeUser(id) {
+  const done = { posts: 0, comments: 0, chats: 0, messages: 0 };
+  const postsSnap = await getDocs(query(collection(db, "posts"), where("uid", "==", id), limit(300)));
+  for (const p of postsSnap.docs) {
+    const cs = await getDocs(collection(db, "posts", p.id, "comments"));
+    for (const c of cs.docs) { await deleteDoc(doc(db, "posts", p.id, "comments", c.id)); done.comments++; }
+    await deleteDoc(doc(db, "posts", p.id));
+    done.posts++;
+  }
+  try {
+    const cg = await getDocs(query(collectionGroup(db, "comments"), where("uid", "==", id), limit(300)));
+    for (const c of cg.docs) { await deleteDoc(c.ref); done.comments++; }
+  } catch (_) { /* collection-group index not ready yet */ }
+  const chatsSnap = await getDocs(query(collection(db, "chats"), where("members", "array-contains", id), limit(300)));
+  for (const ch of chatsSnap.docs) {
+    const ms = await getDocs(collection(db, "chats", ch.id, "messages"));
+    for (const m of ms.docs) { await deleteDoc(doc(db, "chats", ch.id, "messages", m.id)); done.messages++; }
+    await deleteDoc(doc(db, "chats", ch.id));
+    done.chats++;
+  }
+  await deleteDoc(doc(db, "users", id));
+  return done;
+}
+
 async function renderRequests() {
   stopUnsubs();
   appEl.innerHTML = shell(`
@@ -715,6 +740,7 @@ async function renderRequests() {
         <div style="display:flex;gap:6px">
           <button class="btn primary sm" data-action="approve-user" data-id="${d.id}">قبول</button>
           <button class="btn ghost sm" data-action="reject-user" data-id="${d.id}">رفض</button>
+          <button class="btn sm" style="color:#B4413A" data-action="purge-user" data-id="${d.id}">حذف</button>
         </div></div>`;
     }).join("") : `<div class="empty">مفيش طلبات جديدة</div>`;
   } catch (err) {
@@ -837,6 +863,21 @@ document.addEventListener("click", async (e) => {
   else if (a === "open-requests") { location.hash = "#/requests"; }
   else if (a === "approve-user") { el.disabled = true; await updateDoc(doc(db, "users", id), { status: "active" }); toast("تم القبول"); renderRequests(); }
   else if (a === "reject-user") { if (confirm("ترفض طلب الانضمام؟")) { el.disabled = true; await updateDoc(doc(db, "users", id), { status: "rejected" }); toast("تم الرفض"); renderRequests(); } }
+  else if (a === "purge-user") {
+    if (!confirm("حذف الحساب ده نهائيًا؟ هيتمسح البروفايل وكل بوستاته وتعليقاته ورسايله، ومش هيرجع غير لو سجّل من الأول ودخل قايمة الانتظار.")) return;
+    const label = el.textContent;
+    el.disabled = true; el.textContent = "بيحذف…";
+    try {
+      const r = await purgeUser(id);
+      toast(`اتحذف نهائيًا (${r.posts} بوست، ${r.comments} تعليق، ${r.messages} رسالة)`);
+      if (location.hash.indexOf("#/requests") === 0) renderRequests();
+      else if (location.hash.indexOf("#/u/") === 0) { location.hash = "#/members"; }
+      else route();
+    } catch (err) {
+      toast("مش قادر أحذف: " + (err.code || err.message));
+      el.disabled = false; el.textContent = label;
+    }
+  }
   else if (a === "close-modal") { closeSheet(); }
 });
 
