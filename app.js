@@ -542,7 +542,7 @@ async function renderProfile(uid) {
     actions += u.banned
       ? `<button class="btn ghost block" data-action="unban" data-id="${uid}">إعادة تفعيل الحساب</button>`
       : `<button class="btn danger block" data-action="ban" data-id="${uid}">إيقاف الحساب</button>`;
-    actions += `<button class="btn block" style="color:#B4413A;border:1.5px solid #E6C9C6" data-action="purge-user" data-id="${uid}">حذف الحساب نهائيًا</button>`;
+    actions += `<button class="btn block" style="color:#B4413A;border:1.5px solid #E6C9C6" data-action="purge-user" data-id="${uid}" data-name="${esc(u.name || "")}">حذف الحساب نهائيًا</button>`;
   }
   appEl.innerHTML = shell(`
     <div class="card profile-hero">
@@ -695,6 +695,15 @@ async function sendMessage(id) {
 }
 
 /* ================= me ================= */
+function openPurgeSheet(id, name) {
+  openSheet(`<h3>حذف الحساب نهائيًا</h3>
+    <p>هيتمسح بروفايل <b>${esc(name || "العضو")}</b> وكل بوستاته وتعليقاته ورسايله وطلباته، ومش هيبقى ليه أي أثر في المنصة. حساب الدخول نفسه بيفضل موجود، فلو سجّل تاني بنفس الإيميل هيدخل قايمة الانتظار من الأول.</p>
+    <p class="tiny muted">الخطوة دي مش بترجع.</p>
+    <div style="display:flex;gap:8px">
+      <button class="btn" style="flex:1;background:#B4413A;color:#fff" data-action="purge-confirm" data-id="${id}">تأكيد الحذف</button>
+      <button class="btn ghost" style="flex:1" data-action="close-modal">إلغاء</button></div>`);
+}
+
 async function purgeUser(id) {
   const done = { posts: 0, comments: 0, chats: 0, messages: 0 };
   const postsSnap = await getDocs(query(collection(db, "posts"), where("uid", "==", id), limit(300)));
@@ -740,7 +749,7 @@ async function renderRequests() {
         <div style="display:flex;gap:6px">
           <button class="btn primary sm" data-action="approve-user" data-id="${d.id}">قبول</button>
           <button class="btn ghost sm" data-action="reject-user" data-id="${d.id}">رفض</button>
-          <button class="btn sm" style="color:#B4413A" data-action="purge-user" data-id="${d.id}">حذف</button>
+          <button class="btn sm" style="color:#B4413A" data-action="purge-user" data-id="${d.id}" data-name="${esc(u.name || "")}">حذف</button>
         </div></div>`;
     }).join("") : `<div class="empty">مفيش طلبات جديدة</div>`;
   } catch (err) {
@@ -863,19 +872,20 @@ document.addEventListener("click", async (e) => {
   else if (a === "open-requests") { location.hash = "#/requests"; }
   else if (a === "approve-user") { el.disabled = true; await updateDoc(doc(db, "users", id), { status: "active" }); toast("تم القبول"); renderRequests(); }
   else if (a === "reject-user") { if (confirm("ترفض طلب الانضمام؟")) { el.disabled = true; await updateDoc(doc(db, "users", id), { status: "rejected" }); toast("تم الرفض"); renderRequests(); } }
-  else if (a === "purge-user") {
-    if (!confirm("حذف الحساب ده نهائيًا؟ هيتمسح البروفايل وكل بوستاته وتعليقاته ورسايله، ومش هيرجع غير لو سجّل من الأول ودخل قايمة الانتظار.")) return;
-    const label = el.textContent;
-    el.disabled = true; el.textContent = "بيحذف…";
+  else if (a === "purge-user") { openPurgeSheet(id, el.dataset.name || ""); }
+  else if (a === "purge-confirm") {
+    const btn = el;
+    btn.disabled = true; btn.textContent = "بيحذف…";
     try {
       const r = await purgeUser(id);
+      closeSheet();
       toast(`اتحذف نهائيًا (${r.posts} بوست، ${r.comments} تعليق، ${r.messages} رسالة)`);
       if (location.hash.indexOf("#/requests") === 0) renderRequests();
       else if (location.hash.indexOf("#/u/") === 0) { location.hash = "#/members"; }
       else route();
     } catch (err) {
+      btn.disabled = false; btn.textContent = "تأكيد الحذف";
       toast("مش قادر أحذف: " + (err.code || err.message));
-      el.disabled = false; el.textContent = label;
     }
   }
   else if (a === "close-modal") { closeSheet(); }
