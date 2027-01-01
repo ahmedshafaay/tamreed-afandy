@@ -77,10 +77,9 @@ service cloud.firestore {
       allow create: if active()
         && request.resource.data.uid == uid()
         && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 2000
-        && request.resource.data.image is string
-        && request.resource.data.image.size() <= 800000
-        && (request.resource.data.text.size() > 0 || request.resource.data.image.size() > 0)
+        && !('image' in request.resource.data)
         && request.resource.data.likeCount == 0
         && request.resource.data.commentCount == 0
         && request.resource.data.likedBy.size() == 0;
